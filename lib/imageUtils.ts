@@ -44,23 +44,33 @@ export const processImage = (
       // Draw image onto canvas
       ctx.drawImage(image, 0, 0, width, height);
 
-      // Export as WebP blob
+      // Export as WebP blob with JPEG fallback for browsers/WebViews where WebP toBlob fails
       canvas.toBlob(
         (blob) => {
           if (blob) {
             resolve({ blob, extension: 'webp' });
-          } else {
-            reject(new Error('Image compression failed'));
+            return;
           }
+          canvas.toBlob(
+            (jpegBlob) => {
+              if (jpegBlob) {
+                resolve({ blob: jpegBlob, extension: 'jpg' });
+              } else {
+                reject(new Error('Image compression failed'));
+              }
+            },
+            'image/jpeg',
+            quality
+          );
         },
         'image/webp',
         quality
       );
     };
 
-    image.onerror = (error) => {
+    image.onerror = () => {
         URL.revokeObjectURL(objectUrl);
-        reject(error);
+        reject(new Error('Could not decode selected image.'));
     };
   });
 };

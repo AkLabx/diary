@@ -110,17 +110,28 @@ h1, h2, h3 {
         linear-gradient(90deg, transparent 98%, #f0ebe5 98%),
         linear-gradient(180deg, #fdfbf8 98%, #f0ebe5 98%);
     background-size: 20px 20px;
-    border: 1px solid #EAE1D6;
-    box-shadow: 0 10px 30px rgba(0,0,0,0.05);
+    border: none;
+    box-shadow: none;
 }
 
 .dark .paper-canvas {
     background-color: #1e293b; /* slate-800 */
-     background-image:
+    background-image:
         linear-gradient(90deg, transparent 98%, #29364a 98%),
         linear-gradient(180deg, #1e293b 98%, #29364a 98%);
     border-color: #334155; /* slate-700 */
+    box-shadow: none;
+}
+
+@media (min-width: 768px) {
+  .paper-canvas {
+    border: 1px solid #EAE1D6;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.05);
+  }
+  .dark .paper-canvas {
+    border: 1px solid #334155;
     box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+  }
 }
 
 /* Custom styles for React Quill to match the new design */
@@ -136,13 +147,13 @@ h1, h2, h3 {
 
 .prose-editor .ql-container {
   border: none !important;
-  font-size: 1.125rem; /* 18px for a better reading experience */
+  font-size: 1.0625rem; /* 17px mobile-friendly comfortable reading size */
   flex-grow: 1;
 }
 
 .prose-editor .ql-editor {
   height: 100%; 
-  padding: 2rem 3rem;
+  padding: 1rem 1rem 2rem;
   color: #334155; 
   line-height: 1.7;
   caret-color: #6366f1; 
@@ -161,8 +172,22 @@ h1, h2, h3 {
 .prose-editor .ql-editor.ql-blank::before {
   color: #94a3b8;
   font-style: italic;
-  left: 3rem;
-  top: 2rem;
+  left: 1rem;
+  right: 1rem;
+  top: 1rem;
+}
+
+@media (min-width: 768px) {
+  .prose-editor .ql-container {
+    font-size: 1.125rem;
+  }
+  .prose-editor .ql-editor {
+    padding: 2rem 3rem;
+  }
+  .prose-editor .ql-editor.ql-blank::before {
+    left: 3rem;
+    top: 2rem;
+  }
 }
 
 @keyframes caret-blink {

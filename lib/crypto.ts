@@ -16,6 +16,37 @@ export const encodeBase64 = (buf: ArrayBufferLike): string => {
   return btoa(binary);
 };
 
+/**
+ * Encodes a base64 IV for safe inclusion in Supabase Storage filenames
+ * without `%` characters that storage path parsers decode into `/` subfolders.
+ */
+export const encodeFilenameIv = (iv: string): string =>
+  iv.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+
+/**
+ * Decodes an IV from either URL-safe base64 or legacy encodeURIComponent(base64) filenames.
+ */
+export const decodeFilenameIv = (encoded: string): string => {
+  if (!encoded) return '';
+  if (encoded.includes('%')) {
+    return decodeURIComponent(encoded);
+  }
+  const base64 = encoded.replace(/-/g, '+').replace(/_/g, '/');
+  const pad = base64.length % 4 === 0 ? '' : '='.repeat(4 - (base64.length % 4));
+  return base64 + pad;
+};
+
+/**
+ * Extracts and decodes the AES-GCM IV from an encrypted avatar storage path.
+ */
+export const extractIvFromFilename = (filePath: string): string => {
+  const fileName = filePath.split('/').pop() || '';
+  const baseName = fileName.replace(/\.bin$/, '');
+  const underscoreIdx = baseName.indexOf('_');
+  if (underscoreIdx < 0) return '';
+  return decodeFilenameIv(baseName.slice(underscoreIdx + 1));
+};
+
 // Fast and stack-safe base64 decoder avoiding Uint8Array.from callback overhead on large payloads.
 export const decodeBase64 = (str: string): ArrayBuffer => {
   const binary = atob(str);

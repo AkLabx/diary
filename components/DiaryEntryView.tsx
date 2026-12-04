@@ -7,6 +7,7 @@ import { supabase } from '../lib/supabaseClient';
 import { useCrypto } from '../contexts/CryptoContext';
 import Lightbox from './Lightbox';
 import { usePersonalTasks } from '../contexts/TaskContext';
+import { useMobileKeyboardVisible } from '../lib/useActiveNavigation';
 
 interface DiaryEntryViewProps {
   onNext?: () => void;
@@ -25,8 +26,10 @@ const DiaryEntryView: React.FC<DiaryEntryViewProps> = ({ entry, onEdit, onDelete
   const relativeTime = formatRelativeTime(entry.created_at);
   const contentRef = useRef<HTMLDivElement>(null);
   const { tasks, toggleTask, createTask } = usePersonalTasks();
+  const isKeyboardVisible = useMobileKeyboardVisible();
   const [isAddingLinkedTask, setIsAddingLinkedTask] = useState(false);
   const [linkedTaskTitle, setLinkedTaskTitle] = useState('');
+  const hideMobileFooter = isAddingLinkedTask || isKeyboardVisible;
   const linkedTasks = tasks.filter(t => t.entry_id === entry.id);
   const sanitizedContent = useMemo(() => sanitizeDiaryHtml(entry.content, false), [entry.content]);
 
@@ -200,7 +203,7 @@ const DiaryEntryView: React.FC<DiaryEntryViewProps> = ({ entry, onEdit, onDelete
   return (
     <>
         <div
-        className={`bg-white dark:bg-slate-800 p-6 sm:p-8 rounded-lg shadow-md border border-slate-200 dark:border-slate-700 ${animationClass} mb-32 md:mb-20`}
+        className={`bg-white dark:bg-slate-800 p-6 sm:p-8 rounded-lg shadow-md border border-slate-200 dark:border-slate-700 ${animationClass} ${hideMobileFooter ? 'mb-6 md:mb-20' : 'mb-32 md:mb-20'}`}
         onTouchStart={handleTouchStart}
         onTouchEnd={handleTouchEnd}
         >
@@ -370,7 +373,7 @@ const DiaryEntryView: React.FC<DiaryEntryViewProps> = ({ entry, onEdit, onDelete
         {/* Lightbox Component */}
 
         {/* Navigation Footer */}
-        <div className="fixed bottom-16 md:bottom-0 left-0 right-0 md:left-64 bg-white/95 dark:bg-slate-800/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-700 px-4 py-3 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.1)] flex justify-between items-center z-20 transition-all">
+        <div className={`fixed bottom-16 md:bottom-0 left-0 right-0 md:left-64 bg-white/95 dark:bg-slate-800/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-700 px-4 py-3 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.1)] justify-between items-center z-20 transition-all ${hideMobileFooter ? 'hidden md:flex' : 'flex'}`}>
             <button
                 onClick={onPrev}
                 disabled={!hasPrev}

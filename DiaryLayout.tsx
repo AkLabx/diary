@@ -19,7 +19,8 @@ import TopBar from './components/TopBar';
 import InitializeEncryption from './components/InitializeEncryption';
 import PasswordPrompt from './components/PasswordPrompt';
 import SmartTagsModal from './components/SmartTagsModal';
-import { enqueueMutation, processOutbox } from './lib/syncQueue';
+import { encodeFilenameIv } from './lib/crypto';
+import { enqueueMutation, processOutbox, clearSyncDatabase } from './lib/syncQueue';
 import { clearAllDrafts, getReadCache, saveReadCache, clearAllReadCache } from './lib/autoSave';
 
 import { Capacitor } from '@capacitor/core';
@@ -67,18 +68,15 @@ const SECURE_PLACEHOLDER = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BA
 const yieldToMain = () => new Promise(resolve => setTimeout(resolve, 0));
 
 /**
- * Strips decrypted content, titles, and audio from entries before caching in localStorage.
- * Only structural metadata (id, owner_id, created_at, journal, mood, tags, isDecrypted: false)
- * is permitted in diary_meta_* to prevent plaintext leakage across accounts or reloads.
+ * Strips decrypted content, titles, audio, and sensitive metadata (mood, tags, journal)
+ * before caching in localStorage. Only minimal structural metadata (id, owner_id, created_at,
+ * isDecrypted: false) is permitted in diary_meta_* to uphold Zero-Knowledge privacy.
  */
 function sanitizeEntriesForMetadataCache(entriesList: DiaryEntry[]): DiaryEntry[] {
   return entriesList.map(e => ({
     id: e.id,
     created_at: e.created_at,
-    mood: e.mood,
-    tags: e.tags,
     owner_id: e.owner_id,
-    journal: e.journal || 'Personal',
     title: '',
     content: '',
     audio: undefined,
@@ -326,7 +324,7 @@ const DiaryLayout: React.FC<DiaryLayoutProps> = ({ session, theme, onToggleTheme
 
       setEntries(initialEntries);
       try {
-        localStorage.setItem(`diary_meta_${session.user.id}`, JSON.stringify(initialEntries));
+        localStorage.setItem(`diary_meta_${session.user.id}`, JSON.stringify(sanitizeEntriesForMetadataCache(initialEntries)));
       } catch (cacheErr) {
         /* ignore localStorage quota/cache errors */
       }
@@ -474,7 +472,7 @@ const DiaryLayout: React.FC<DiaryLayoutProps> = ({ session, theme, onToggleTheme
 
     window.addEventListener('online', handleOnline);
 
-    if (typeof navigator !== 'undefined' && navigator.onLine && session?.user?.id) {
+    if (typeof navigator !== 'undefined' && navigator.onLine && key && session?.user?.id) {
       processOutbox(supabase, (item, serverData) => {
         if (item.operation === 'INSERT' && serverData?.id) {
           setEntries(prev => prev.map(e => e.id === item.entryId ? { ...e, id: serverData.id } : e));
@@ -490,7 +488,7 @@ const DiaryLayout: React.FC<DiaryLayoutProps> = ({ session, theme, onToggleTheme
     return () => {
       window.removeEventListener('online', handleOnline);
     };
-  }, [session?.user?.id, fetchEntries, addToast]);
+  }, [key, session?.user?.id, fetchEntries, addToast]);
 
   const uniqueJournals = useMemo(() => {
       const journals = new Set<string>();
@@ -828,9 +826,9 @@ const DiaryLayout: React.FC<DiaryLayoutProps> = ({ session, theme, onToggleTheme
              owner_id: session.user.id,
              encrypted_entry,
              iv,
-             mood: entryData.mood,
-             tags: entryData.tags,
-             journal: entryData.journal || 'Personal',
+             mood: null,
+             tags: null,
+             journal: null,
              created_at: entryData.created_at
            };
 
@@ -1041,40 +1039,57 @@ const DiaryLayout: React.FC<DiaryLayoutProps> = ({ session, theme, onToggleTheme
   }, [session.user.id, addToast]);
 
   const handleAvatarUpload = useCallback(async (file: File) => {
+    const previousAvatarUrl = profile?.avatar_url;
     try {
-      const { blob } = await processImage(file, 256, 0.85);
+      const { blob, extension } = await processImage(file, 256, 0.85);
+      let fileName: string;
+      let uploadBody: Blob;
+      let contentType: string;
+
       if (key) {
         const buffer = await blob.arrayBuffer();
         const { iv, data } = await encryptBinary(key, buffer);
-        const fileName = `${session.user.id}/${Date.now()}_${encodeURIComponent(iv)}.bin`;
-        const { error: uploadError } = await supabase.storage.from('avatars').upload(
-          fileName,
-          new Blob([data], { type: 'application/octet-stream' }),
-          {
-            contentType: 'application/octet-stream',
-            upsert: true
-          }
-        );
-        if (uploadError) throw uploadError;
-        const { error: updateError } = await supabase.from('profiles').update({ avatar_url: fileName }).eq('id', session.user.id);
-        if (updateError) throw updateError;
-        setProfile(prev => prev ? { ...prev, avatar_url: fileName } : null);
+        fileName = `${session.user.id}/${Date.now()}_${encodeFilenameIv(iv)}.bin`;
+        uploadBody = new Blob([data], { type: 'application/octet-stream' });
+        contentType = 'application/octet-stream';
       } else {
-        const fileName = `${session.user.id}/${Date.now()}.webp`;
-        const { error: uploadError } = await supabase.storage.from('avatars').upload(fileName, blob, {
-          contentType: 'image/webp',
+        fileName = `${session.user.id}/${Date.now()}.${extension}`;
+        uploadBody = blob;
+        contentType = extension === 'jpg' ? 'image/jpeg' : 'image/webp';
+      }
+
+      const { error: uploadError } = await supabase.storage.from('avatars').upload(
+        fileName,
+        uploadBody,
+        {
+          contentType,
           upsert: true
-        });
-        if (uploadError) throw uploadError;
-        const { error: updateError } = await supabase.from('profiles').update({ avatar_url: fileName }).eq('id', session.user.id);
-        if (updateError) throw updateError;
-        setProfile(prev => prev ? { ...prev, avatar_url: fileName } : null);
+        }
+      );
+      if (uploadError) throw uploadError;
+
+      const { data: updatedProfile, error: updateError } = await supabase
+        .from('profiles')
+        .update({ avatar_url: fileName })
+        .eq('id', session.user.id)
+        .select()
+        .single();
+
+      if (updateError || !updatedProfile) {
+        await supabase.storage.from('avatars').remove([fileName]).catch(() => {});
+        throw updateError || new Error('Failed to save avatar reference to profile.');
+      }
+
+      setProfile(updatedProfile as Profile);
+
+      if (previousAvatarUrl && !previousAvatarUrl.startsWith('http') && previousAvatarUrl !== fileName) {
+        supabase.storage.from('avatars').remove([previousAvatarUrl]).catch(() => {});
       }
     } catch (error) {
       console.error("Error uploading avatar:", error);
       throw error;
     }
-  }, [session.user.id, key, encryptBinary]);
+  }, [session.user.id, key, encryptBinary, profile?.avatar_url]);
 
   const handleExportData = useCallback(async (onProgress: (progress: string) => void) => {
       if (!key) return;
@@ -1245,8 +1260,9 @@ const DiaryLayout: React.FC<DiaryLayoutProps> = ({ session, theme, onToggleTheme
     try {
       await clearAllDrafts();
       await clearAllReadCache();
+      await clearSyncDatabase();
     } catch (e) {
-      /* ignore draft/cache clear error on signout */
+      /* ignore draft/cache/sync clear error on signout */
     }
 
     await supabase.auth.signOut();
@@ -1290,7 +1306,9 @@ const DiaryLayout: React.FC<DiaryLayoutProps> = ({ session, theme, onToggleTheme
       sessionStorage.removeItem('diary_telemetry_events');
 
       try {
-        indexedDB.deleteDatabase('diary_sync_db');
+        await clearAllDrafts();
+        await clearAllReadCache();
+        await clearSyncDatabase();
         indexedDB.deleteDatabase('diary_drafts_db');
       } catch (idbErr) {
         /* ignore IndexedDB deletion errors */
@@ -1403,9 +1421,13 @@ const DiaryLayout: React.FC<DiaryLayoutProps> = ({ session, theme, onToggleTheme
           journals={uniqueJournals}
           activeJournal={activeJournal}
           onSelectJournal={handleJournalSelect}
+          theme={theme}
+          onToggleTheme={onToggleTheme}
+          onLock={lock}
+          onOpenProfile={() => navigate('/app/profile')}
         />
 
-        <main className={`flex-1 p-4 sm:p-6 md:p-8 overflow-y-auto overflow-x-hidden min-w-0 w-full relative ${!isEditing ? 'pb-28' : ''}`}>
+        <main className={`flex-1 overflow-y-auto overflow-x-hidden min-w-0 w-full relative ${isEditing ? 'p-0 md:p-4 lg:p-6' : 'p-4 sm:p-6 md:p-8 pb-28'}`}>
             <Outlet context={contextValue} />
         </main>
       </div>

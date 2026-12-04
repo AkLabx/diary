@@ -2,7 +2,7 @@ import React, { useState, useEffect, ChangeEvent, useRef, useId } from 'react';
 type Session = any;
 import { Profile } from '../types';
 import { useCrypto } from '../contexts/CryptoContext';
-import { exportKey, decryptBinary } from '../lib/crypto';
+import { exportKey, decryptBinary, extractIvFromFilename } from '../lib/crypto';
 import { generateRecoveryKit } from '../lib/recoveryKit';
 import { isBiometricSupported, registerBiometric } from '../lib/webauthn';
 import { useToast } from '../contexts/ToastContext';
@@ -152,7 +152,16 @@ const ProfileView: React.FC<ProfileViewProps> = ({
   const [crop, setCrop] = useState({ x: 0, y: 0 });
   const [zoom, setZoom] = useState(1);
   const [croppedAreaPixels, setCroppedAreaPixels] = useState<any>(null);
+  const [cropError, setCropError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    return () => {
+      if (cropImage && cropImage.startsWith('blob:')) {
+        URL.revokeObjectURL(cropImage);
+      }
+    };
+  }, [cropImage]);
 
   const closeRecoveryModal = () => {
     setIsRecoveryModalOpen(false);
@@ -222,9 +231,7 @@ const ProfileView: React.FC<ProfileViewProps> = ({
                           try {
                               const res = await fetch(data.signedUrl);
                               const buffer = await res.arrayBuffer();
-                              const fileName = profile.avatar_url.split('/').pop() || '';
-                              const ivPart = fileName.replace('.bin', '').split('_')[1];
-                              const iv = decodeURIComponent(ivPart || '');
+                              const iv = extractIvFromFilename(profile.avatar_url);
                               if (iv) {
                                   const decryptedBuffer = await decryptBinary(key, buffer, iv);
                                   const blob = new Blob([decryptedBuffer], { type: 'image/webp' });
@@ -274,6 +281,8 @@ const ProfileView: React.FC<ProfileViewProps> = ({
       setCropImage(imageUrl);
       setZoom(1);
       setCrop({ x: 0, y: 0 });
+      setCroppedAreaPixels(null);
+      setCropError(null);
       
       // Reset input so same file can be selected again if needed
       e.target.value = ''; 
@@ -287,10 +296,15 @@ const ProfileView: React.FC<ProfileViewProps> = ({
 
   // Step 2: Confirm Crop and Upload
   const handleCropSave = async () => {
-    if (!cropImage || !croppedAreaPixels) return;
+    if (!cropImage || isUploading) return;
+    if (!croppedAreaPixels || croppedAreaPixels.width <= 0 || croppedAreaPixels.height <= 0) {
+      setCropError("Preview is still loading. Please adjust or wait a moment, then tap Save Avatar again.");
+      return;
+    }
 
     try {
       setIsUploading(true);
+      setCropError(null);
       const croppedBlob = await getCroppedImg(cropImage, croppedAreaPixels);
       const croppedFile = new File([croppedBlob], 'avatar.jpg', { type: 'image/jpeg' });
       
@@ -298,17 +312,24 @@ const ProfileView: React.FC<ProfileViewProps> = ({
       
       // Cleanup and Success Feedback
       setCropImage(null);
+      setCroppedAreaPixels(null);
+      setCropError(null);
       addToast("Profile picture updated successfully", "success");
     } catch (e: any) {
       console.error(e);
-      addToast(e.message || "Failed to update profile picture", "error");
+      const errMsg = e?.message || "Failed to update profile picture";
+      setCropError(errMsg);
+      addToast(errMsg, "error");
     } finally {
       setIsUploading(false);
     }
   };
   
   const handleCropCancel = () => {
+      if (isUploading) return;
       setCropImage(null);
+      setCroppedAreaPixels(null);
+      setCropError(null);
       setIsUploading(false);
   };
 
@@ -682,13 +703,19 @@ const ProfileView: React.FC<ProfileViewProps> = ({
                     />
                 </div>
 
+                {cropError && (
+                    <p role="alert" className="mb-4 max-w-sm rounded-lg border border-red-500/60 bg-red-950/90 px-3 py-2 text-center text-xs sm:text-sm font-medium text-red-200">
+                        {cropError}
+                    </p>
+                )}
+
                 <div className="flex gap-4">
                     <button
                         type="button"
                         autoFocus
                         onClick={handleCropCancel}
                         disabled={isUploading}
-                        className="px-6 py-2 text-sm font-semibold text-slate-300 bg-slate-700 hover:bg-slate-600 rounded-md"
+                        className="px-6 py-2 text-sm font-semibold text-slate-300 bg-slate-700 hover:bg-slate-600 rounded-md disabled:opacity-50"
                     >
                         Cancel
                     </button>
@@ -696,7 +723,7 @@ const ProfileView: React.FC<ProfileViewProps> = ({
                         type="button"
                         onClick={handleCropSave}
                         disabled={isUploading}
-                        className="px-6 py-2 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-md flex items-center gap-2"
+                        className="px-6 py-2 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-md flex items-center gap-2 disabled:opacity-70"
                     >
                         {isUploading ? 'Saving...' : 'Save Avatar'}
                     </button>
