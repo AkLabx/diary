@@ -1,6 +1,7 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { NavLink } from 'react-router-dom';
 import { usePersonalTasks } from '../contexts/TaskContext';
+import { notificationService, NotificationPrivacyMode, PRIVACY_MODE_OPTIONS } from '../lib/notificationService';
 
 interface LeftSidebarProps {
   isVisible: boolean;
@@ -11,6 +12,10 @@ interface LeftSidebarProps {
   journals: string[];
   activeJournal: string | null;
   onSelectJournal: (journal: string | null) => void;
+  theme?: string;
+  onToggleTheme?: () => void;
+  onLock?: () => void;
+  onOpenProfile?: () => void;
 }
 
 const LeftSidebar: React.FC<LeftSidebarProps> = ({ 
@@ -18,11 +23,22 @@ const LeftSidebar: React.FC<LeftSidebarProps> = ({
     onClose, 
     journals,
     activeJournal,
-    onSelectJournal
+    onSelectJournal,
+    theme,
+    onToggleTheme,
+    onLock,
+    onOpenProfile
 }) => {
   const { todayTasks, carriedForwardTasks } = usePersonalTasks();
   const activeCount = todayTasks.length + carriedForwardTasks.length;
   const asideRef = useRef<HTMLElement>(null);
+  const settingsDialogRef = useRef<HTMLDialogElement>(null);
+  const closingSettingsProgrammaticallyRef = useRef(false);
+  const pressedSettingsOutsideRef = useRef(false);
+  const settingsTitleId = useId();
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [privacyMode, setPrivacyMode] = useState<NotificationPrivacyMode>(() => notificationService.getPrivacyMode());
+  const [privacySavedFeedback, setPrivacySavedFeedback] = useState(false);
   const [isMobile, setIsMobile] = useState(() =>
     typeof window !== 'undefined' ? window.matchMedia('(max-width: 767px)').matches : false
   );
@@ -52,6 +68,35 @@ const LeftSidebar: React.FC<LeftSidebarProps> = ({
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
   }, [isVisible, isMobile, onClose]);
+
+  useEffect(() => {
+    const dialog = settingsDialogRef.current;
+    if (!dialog) return;
+    if (isSettingsOpen) {
+      setPrivacyMode(notificationService.getPrivacyMode());
+      if (!dialog.open) {
+        closingSettingsProgrammaticallyRef.current = false;
+        dialog.showModal();
+      }
+    } else if (dialog.open) {
+      closingSettingsProgrammaticallyRef.current = true;
+      dialog.close();
+    }
+  }, [isSettingsOpen]);
+
+  const handlePrivacyChange = (mode: NotificationPrivacyMode) => {
+    setPrivacyMode(mode);
+    notificationService.setPrivacyMode(mode);
+    setPrivacySavedFeedback(true);
+    setTimeout(() => setPrivacySavedFeedback(false), 1800);
+  };
+
+  const isOutsideSettingsDialog = (e: React.PointerEvent<HTMLDialogElement>) => {
+    const dialog = settingsDialogRef.current;
+    if (!dialog) return false;
+    const rect = dialog.getBoundingClientRect();
+    return e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom;
+  };
 
   const navItems = [
     { path: '/app', end: true, label: 'Timeline', icon: <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 6h16M4 10h16M4 14h16M4 18h16" /></svg> },
@@ -165,12 +210,177 @@ const LeftSidebar: React.FC<LeftSidebarProps> = ({
             </div>
         </div>
       </nav>
+      <div className="px-3 py-2 border-t border-[#EAE1D6] dark:border-slate-800 bg-[#F4EFE9] dark:bg-slate-900">
+        <button
+          type="button"
+          onClick={() => setIsSettingsOpen(true)}
+          aria-label="Open Settings"
+          className="w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-white/80 dark:hover:bg-slate-800 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+        >
+          <span className="flex items-center gap-3">
+            <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 text-slate-500 dark:text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+            </svg>
+            <span>Settings</span>
+          </span>
+          <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 text-slate-400" viewBox="0 0 20 20" fill="currentColor">
+            <path fillRule="evenodd" d="M7.293 14.707a1 1 0 010-1.414L10.586 10 7.293 6.707a1 1 0 011.414-1.414l4 4a1 1 0 010 1.414l-4 4a1 1 0 01-1.414 0z" clipRule="evenodd" />
+          </svg>
+        </button>
+      </div>
       <div className="p-3 px-4 border-t border-[#EAE1D6] dark:border-slate-800 flex items-center justify-between text-xs text-slate-400 dark:text-slate-500 bg-[#F4EFE9] dark:bg-slate-900 select-none">
         <span className="font-medium text-slate-600 dark:text-slate-400">Diary</span>
         <span className="font-mono bg-stone-200/60 dark:bg-slate-800 px-1.5 py-0.5 rounded text-[11px] text-slate-500 dark:text-slate-400">
           v{import.meta.env.VITE_APP_VERSION || '1.0.8'}
         </span>
       </div>
+
+      <dialog
+        ref={settingsDialogRef}
+        aria-labelledby={settingsTitleId}
+        {...({ closedby: 'any' } as Record<string, string>)}
+        onClose={() => {
+          if (closingSettingsProgrammaticallyRef.current) {
+            closingSettingsProgrammaticallyRef.current = false;
+            return;
+          }
+          setIsSettingsOpen(false);
+        }}
+        onPointerDown={(e) => {
+          pressedSettingsOutsideRef.current = e.target === settingsDialogRef.current && isOutsideSettingsDialog(e);
+        }}
+        onPointerUp={(e) => {
+          if (!('closedBy' in HTMLDialogElement.prototype) && pressedSettingsOutsideRef.current && e.target === settingsDialogRef.current && isOutsideSettingsDialog(e)) {
+            setIsSettingsOpen(false);
+          }
+          pressedSettingsOutsideRef.current = false;
+        }}
+        className="m-auto w-[calc(100%-2rem)] max-w-md bg-transparent p-0 border-0 text-inherit backdrop:bg-black/50 backdrop:backdrop-blur-sm"
+      >
+        {isSettingsOpen && (
+          <div className="bg-white dark:bg-slate-800 rounded-xl shadow-2xl border border-slate-200 dark:border-slate-700 overflow-hidden animate-fade-in">
+            <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200 dark:border-slate-700">
+              <h1 id={settingsTitleId} className="text-lg font-bold text-slate-800 dark:text-slate-100">
+                App Settings
+              </h1>
+              <button
+                type="button"
+                autoFocus
+                onClick={() => setIsSettingsOpen(false)}
+                aria-label="Close settings"
+                className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+              >
+                <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+
+            <div className="p-5 space-y-5 max-h-[75dvh] overflow-y-auto">
+              {onToggleTheme && (
+                <div className="flex items-center justify-between gap-4 p-3.5 rounded-lg bg-slate-50 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-700">
+                  <div>
+                    <h2 id="sidebar-dark-mode-label" className="text-sm font-semibold text-slate-800 dark:text-slate-100">
+                      Dark Mode
+                    </h2>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      Switch between warm paper and dark theme.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={theme === 'dark'}
+                    aria-labelledby="sidebar-dark-mode-label"
+                    onClick={onToggleTheme}
+                    className={`relative inline-flex items-center h-6 rounded-full w-11 flex-shrink-0 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+                      theme === 'dark' ? 'bg-indigo-600' : 'bg-slate-300'
+                    }`}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={`inline-block w-4 h-4 transform bg-white rounded-full transition-transform ${
+                        theme === 'dark' ? 'translate-x-6' : 'translate-x-1'
+                      }`}
+                    />
+                  </button>
+                </div>
+              )}
+
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-sm font-semibold text-slate-800 dark:text-slate-100">
+                    Notification Privacy
+                  </h2>
+                  {privacySavedFeedback && (
+                    <span className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+                      Saved
+                    </span>
+                  )}
+                </div>
+                <div className="space-y-2">
+                  {PRIVACY_MODE_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => handlePrivacyChange(opt.value)}
+                      className={`w-full text-left p-3 rounded-lg border transition-colors cursor-pointer ${
+                        privacyMode === opt.value
+                          ? 'border-indigo-500 bg-indigo-50/70 dark:bg-indigo-950/40'
+                          : 'border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/40'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-semibold text-slate-800 dark:text-slate-100">
+                          {opt.icon} {opt.label}
+                        </span>
+                        {privacyMode === opt.value && (
+                          <span className="text-[10px] font-bold uppercase text-indigo-600 dark:text-indigo-400">
+                            Active
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                        {opt.description}
+                      </p>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="pt-2 border-t border-slate-200 dark:border-slate-700 flex flex-col gap-2.5">
+                {onOpenProfile && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsSettingsOpen(false);
+                      onOpenProfile();
+                      if (isMobile) onClose();
+                    }}
+                    className="w-full px-4 py-2.5 rounded-lg text-sm font-semibold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/50 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 transition-colors cursor-pointer text-center"
+                  >
+                    Profile, Biometrics & Data Backups
+                  </button>
+                )}
+                {onLock && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsSettingsOpen(false);
+                      if (isMobile) onClose();
+                      onLock();
+                    }}
+                    className="w-full px-4 py-2.5 rounded-lg text-sm font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 transition-colors cursor-pointer text-center"
+                  >
+                    Lock Diary Now
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+      </dialog>
     </aside>
   );
 };

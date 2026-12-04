@@ -387,16 +387,16 @@ const DiaryEditor = forwardRef<EditorHandle, DiaryEditorProps>(({ entry, onSave,
 
   return (
     <div
-        className={`h-full flex flex-col paper-canvas rounded-lg overflow-hidden ${fontClass}`}
+        className={`h-full flex flex-col paper-canvas rounded-none md:rounded-lg overflow-hidden ${fontClass}`}
         onDragOver={handleDragOver}
         onDrop={handleDrop}
     >
-        <div className="p-4 sm:p-6 md:px-8 border-b border-slate-200/50 dark:border-slate-700/50 flex-shrink-0">
+        <div className="px-4 py-3 sm:px-6 sm:py-4 md:px-8 md:py-5 border-b border-slate-200/50 dark:border-slate-700/50 flex-shrink-0">
             <input
                 type="text"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                className="w-full text-3xl font-bold bg-transparent focus:outline-none focus:ring-0 border-none p-0 text-slate-800 dark:text-slate-100 placeholder:text-slate-400"
+                className="w-full text-2xl sm:text-3xl font-bold bg-transparent focus:outline-none focus:ring-0 border-none p-0 text-slate-800 dark:text-slate-100 placeholder:text-slate-400"
                 placeholder={
                     new Date().toDateString() === entryDate.toDateString()
                     ? "Today's diary entry..."

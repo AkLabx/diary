@@ -26,6 +26,22 @@ This document records the evolution of our application across versions, logging 
 
 ## 🚀 Releases & Milestones
 
+### [v1.0.23] — 2026-12-04 13:48:00 IST
+
+#### 🌟 What's New & Release Notes (User Perspective)
+* **Clearer Mobile Navigation, Full-Screen Writing & Reliable Profile Avatars:**
+  - **Labeled Footer Navigation**: Bottom navigation buttons now show crisp **Home**, **Calendar**, **Tasks**, and **Profile** labels beneath each icon so every tab is immediately recognizable.
+  - **Quick Settings in Side Menu**: Added a dedicated **Settings** option right above the sidebar footer with instant Dark Mode toggle, Task Notification Privacy controls, Lock Diary, and quick access to Account & Backups.
+  - **Edge-to-Edge Distraction-Free Writing**: Writing a diary entry on mobile now stretches full-width edge-to-edge like a native app, swaps the confusing gear icon for an attachment paperclip symbol, and hides the header lock icon while writing.
+  - **Structured Calendar & Typing Comfort**: Added subtle grid lines across all calendar dates for clear structure, fixed profile photo cropping/saving so avatars update smoothly without stalling, and prevented mobile bottom bars from jumping above the keyboard while adding linked tasks.
+
+#### 🛠️ Technical Highlights & Bug Fixes (Team Log)
+* **Zero-Knowledge Privacy Leak Closure & Mobile UX Hardening**:
+  - **Cache & Offline Outbox Sanitization (`DiaryLayout.tsx`)**: Removed `mood`, `tags`, and `journal` from `sanitizeEntriesForMetadataCache` (`localStorage` `diary_meta_*`), routed `fetchEntries` caching through sanitization, and nulled metadata in `executeSave`'s catch-block offline fallback (`offlineRecord`).
+  - **Deterministic Sign-Out Teardown (`lib/syncQueue.ts`, `DiaryLayout.tsx`)**: Added clean `db.close()` lifecycle handling, `clearSyncDatabase()`, and `syncEpoch` abort fencing plus a `key` guard on mount sync so `lock()` during `handleSignOut` never races `processOutbox` or leaves stale `diary_sync_db` mutations.
+  - **Encrypted Avatar Reliability (`lib/crypto.ts`, `lib/imageUtils.ts`, `components/ProfileView.tsx`, `components/TopBar.tsx`, `DiaryLayout.tsx`)**: Replaced `encodeURIComponent(iv)` with URL-safe Base64 (`encodeFilenameIv` / `extractIvFromFilename`), added JPEG fallback on `toBlob`, added storage rollback if `profiles.update` fails, and rendered inline `role="alert"` errors inside the top-layer crop `<dialog>`.
+  - **Navigation, Keyboard & Editor Polish (`components/BottomNavigation.tsx`, `lib/useActiveNavigation.ts`, `components/LeftSidebar.tsx`, `components/DiaryEditor.tsx`, `components/DiaryEntryView.tsx`, `components/CalendarView.tsx`, `index.css`)**: Added bottom nav labels, sidebar Settings `<dialog>`, edge-to-edge mobile editor styling, calendar `gap-px` hairline dividers, and `useMobileKeyboardVisible()` footer suppression.
+
 ### [v1.0.22] — 2026-11-25 10:36:16 IST
 
 #### 🌟 What's New & Release Notes (User Perspective)
