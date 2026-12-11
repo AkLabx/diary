@@ -1,10 +1,48 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { SocialLogin } from '@capgo/capacitor-social-login';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { supabase, supabaseUrl, supabaseKey } from '../lib/supabaseClient';
 import { useToast } from '../contexts/ToastContext';
 import Monkey from './Monkey';
+
+const AUTH_REDIRECT_ERROR_KEY = 'diary_auth_redirect_error';
+const PRODUCTION_REDIRECT_URL = 'https://aklabx.github.io/diary/';
+
+const getRedirectUrl = (): string => {
+  if (Capacitor.isNativePlatform() || typeof window === 'undefined') {
+    return PRODUCTION_REDIRECT_URL;
+  }
+  const basePath = import.meta.env.BASE_URL || '/';
+  const normalizedBase = basePath.endsWith('/') ? basePath : `${basePath}/`;
+  return `${window.location.origin}${normalizedBase}`;
+};
+
+const formatAuthError = (err: any): string => {
+  const code = String(err?.code || '').toLowerCase();
+  const status = err?.status;
+  const rawMessage = err?.error_description || err?.message || '';
+
+  if (err instanceof TypeError || /failed to fetch|networkerror|load failed/i.test(rawMessage)) {
+    return 'Unable to reach the authentication server. Please check your internet connection and try again.';
+  }
+  if (code === 'signup_disabled' || /signups not allowed/i.test(rawMessage)) {
+    return 'Account creation is currently disabled on the server. Please try again later or contact support.';
+  }
+  if (code === 'email_address_not_authorized' || /not authorized/i.test(rawMessage)) {
+    return 'Email confirmation is currently limited to authorized addresses because custom SMTP is not configured. Please use "Sign in with Google" or contact the administrator.';
+  }
+  if (code === 'over_email_send_rate_limit' || status === 429 || /rate limit/i.test(rawMessage)) {
+    return 'Too many confirmation emails were sent recently. Please wait and try again, or use "Sign in with Google".';
+  }
+  if (code === 'user_already_exists' || /already registered/i.test(rawMessage)) {
+    return 'An account with this email already exists. Please sign in instead.';
+  }
+  if (code === 'email_not_confirmed' || /email not confirmed/i.test(rawMessage)) {
+    return 'Please confirm your email address using the link sent to your inbox before signing in.';
+  }
+  return rawMessage || 'Authentication failed. Please try again.';
+};
 
 interface AuthProps {
   onBackToHome?: () => void;
@@ -12,12 +50,14 @@ interface AuthProps {
 
 const Auth: React.FC<AuthProps> = () => {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [loading, setLoading] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [isSignUp, setIsSignUp] = useState(false);
+  const [isSignUp, setIsSignUp] = useState(() => searchParams.get('mode') === 'signup');
   const [error, setError] = useState<string | null>(null);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const { addToast } = useToast();
 
   const [focusState, setFocusState] = useState<'idle' | 'email' | 'password'>('idle');
@@ -25,6 +65,22 @@ const Auth: React.FC<AuthProps> = () => {
   
   // New state for password visibility
   const [isPasswordVisible, setIsPasswordVisible] = useState(false);
+
+  useEffect(() => {
+    setIsSignUp(searchParams.get('mode') === 'signup');
+  }, [searchParams]);
+
+  useEffect(() => {
+    try {
+      const redirectError = sessionStorage.getItem(AUTH_REDIRECT_ERROR_KEY);
+      if (redirectError) {
+        sessionStorage.removeItem(AUTH_REDIRECT_ERROR_KEY);
+        setError(redirectError);
+      }
+    } catch {
+      /* ignore sessionStorage access errors */
+    }
+  }, []);
 
   const handleFocusEmail = () => setFocusState('email');
   const handleFocusPassword = () => setFocusState('password');
@@ -84,25 +140,40 @@ const Auth: React.FC<AuthProps> = () => {
   }
   
   const handleSignUp = async () => {
-      const { error } = await (supabase.auth as any).signUp({ 
-        email, 
+      const normalizedEmail = email.trim();
+      const { data, error } = await (supabase.auth as any).signUp({ 
+        email: normalizedEmail, 
         password,
         options: {
-          emailRedirectTo: 'https://aklabx.github.io/diary/'
+          emailRedirectTo: getRedirectUrl()
         }
       });
       if (error) throw error;
+
+      // Supabase returns an empty identities array instead of an error when an email is already registered
+      if (data?.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+        setError('An account with this email already exists. Please sign in instead.');
+        return;
+      }
+
+      if (data?.session) {
+        addToast('Account created! Please set up your encryption password.', 'success');
+        return;
+      }
+
+      setSuccessMessage(`Confirmation link sent to ${normalizedEmail}. Please verify your email inbox to activate your account.`);
       addToast('Check your email for the confirmation link!', 'success');
   }
 
   const handleSignIn = async () => {
-      const { error } = await (supabase.auth as any).signInWithPassword({ email, password });
+      const { error } = await (supabase.auth as any).signInWithPassword({ email: email.trim(), password });
       if (error) throw error;
   }
   
   const signInWithGoogle = async () => {
     setLoading(true);
     setError(null);
+    setSuccessMessage(null);
     try {
       if (Capacitor.isNativePlatform()) {
         await SocialLogin.initialize({ google: { webClientId: '876926327353-jcn65s0e39fa5c79tsh98f6fe77e6e72.apps.googleusercontent.com' } });
@@ -124,13 +195,13 @@ const Auth: React.FC<AuthProps> = () => {
         const { error } = await (supabase.auth as any).signInWithOAuth({
           provider: 'google',
           options: {
-              redirectTo: 'https://aklabx.github.io/diary/'
+              redirectTo: getRedirectUrl()
           }
         });
         if (error) throw error;
       }
     } catch (error: any) {
-      setError(error.error_description || error.message);
+      setError(formatAuthError(error));
       setLoading(false);
     }
   };
@@ -140,6 +211,7 @@ const Auth: React.FC<AuthProps> = () => {
     e.preventDefault();
     setLoading(true);
     setError(null);
+    setSuccessMessage(null);
     try {
       if (isSignUp) {
         if (password.length < 10) {
@@ -148,7 +220,7 @@ const Auth: React.FC<AuthProps> = () => {
           return;
         }
         if (passwordStrength < 3) {
-          setError('Please choose a stronger password (at least "Good").');
+          setError('Please choose a stronger password (at least "Good": 10+ characters with an uppercase letter and a number or symbol).');
           setLoading(false);
           return;
         }
@@ -161,12 +233,20 @@ const Auth: React.FC<AuthProps> = () => {
       } else {
         await handleSignIn();
       }
-    } catch (error: any)
-      {
-      setError(error.error_description || error.message);
+    } catch (error: any) {
+      setError(formatAuthError(error));
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleToggleMode = () => {
+    const nextIsSignUp = !isSignUp;
+    setIsSignUp(nextIsSignUp);
+    setError(null);
+    setSuccessMessage(null);
+    setConfirmPassword('');
+    setSearchParams(nextIsSignUp ? { mode: 'signup' } : {}, { replace: true });
   };
   
   const emailProgress = Math.min(email.length / 30, 1);
@@ -175,6 +255,7 @@ const Auth: React.FC<AuthProps> = () => {
     <div className="min-h-screen flex items-center justify-center bg-[#FBF8F3] dark:bg-slate-900 animate-fade-in relative p-4">
       
       <button
+        type="button"
         onClick={() => navigate('/')}
         className="absolute top-6 left-6 flex items-center gap-2 text-slate-500 hover:text-indigo-600 transition-colors font-medium"
       >
@@ -196,81 +277,125 @@ const Auth: React.FC<AuthProps> = () => {
             <p className="text-slate-500 dark:text-slate-400 mt-2">{isSignUp ? 'Create a secure, encrypted account.' : 'Sign in to access your journal.'}</p>
         </div>
 
-        {error && <p className="text-center text-red-500 bg-red-50 dark:bg-red-900/20 dark:text-red-300 p-3 rounded-md">{error}</p>}
+        {error && (
+          <p role="alert" className="text-center text-sm text-red-600 bg-red-50 dark:bg-red-900/20 dark:text-red-300 p-3 rounded-md border border-red-200 dark:border-red-800/40">
+            {error}
+          </p>
+        )}
 
-        <form className="space-y-6" onSubmit={handleSubmit}>
-          <input
-            type="email"
-            placeholder="Your email"
-            value={email}
-            required
-            onChange={(e) => {
-                setEmail(e.target.value);
-                handleKeyDown();
-            }}
-            onFocus={handleFocusEmail}
-            onBlur={handleBlurInputs}
-            onKeyDown={handleKeyDown}
-            className="w-full px-4 py-3 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/50 focus:border-indigo-500 dark:bg-slate-700 dark:border-slate-600 dark:text-slate-200 [&:user-invalid]:border-red-500 dark:[&:user-invalid]:border-red-400 transition-all"
-            autoComplete="username"
-          />
-          
-          <div className="relative">
+        {successMessage && (
+          <p role="status" aria-live="polite" className="text-center text-sm text-emerald-700 bg-emerald-50 dark:bg-emerald-900/20 dark:text-emerald-300 p-3 rounded-md border border-emerald-200 dark:border-emerald-800/40">
+            {successMessage}
+          </p>
+        )}
+
+        <form className="space-y-5" onSubmit={handleSubmit}>
+          <div>
+            <label htmlFor="auth-email" className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1.5">
+              Email address
+            </label>
             <input
-              type={isPasswordVisible ? 'text' : 'password'}
-              placeholder={isSignUp ? "Your password (min 10 characters)" : "Your password"}
-              value={password}
+              id="auth-email"
+              name="email"
+              type="email"
+              placeholder="you@example.com"
+              value={email}
               required
-              minLength={isSignUp ? 10 : 6}
+              spellCheck={false}
+              autoCorrect="off"
+              autoCapitalize="none"
+              enterKeyHint="next"
               onChange={(e) => {
-                  setPassword(e.target.value)
+                  setEmail(e.target.value);
                   handleKeyDown();
               }}
-              onFocus={handleFocusPassword}
+              onFocus={handleFocusEmail}
               onBlur={handleBlurInputs}
               onKeyDown={handleKeyDown}
-              className="w-full px-4 py-3 pr-12 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/50 focus:border-indigo-500 dark:bg-slate-700 dark:border-slate-600 dark:text-slate-200 [&:user-invalid]:border-red-500 dark:[&:user-invalid]:border-red-400 transition-all"
-              autoComplete={isSignUp ? "new-password" : "current-password"}
+              className="w-full px-4 py-3 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/50 focus:border-indigo-500 dark:bg-slate-700 dark:border-slate-600 dark:text-slate-200 [&:user-invalid]:border-red-500 dark:[&:user-invalid]:border-red-400 transition-all"
+              autoComplete="username"
             />
-            <button 
-              type="button" 
-              onClick={() => setIsPasswordVisible(!isPasswordVisible)}
-              className="absolute inset-y-0 right-0 flex items-center px-4 text-slate-400 hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300 transition-colors"
-              tabIndex={-1}
-              aria-label={isPasswordVisible ? "Hide password" : "Show password"}
-            >
-              {isPasswordVisible ? (
-                <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
-                  <path d="M10 12a2 2 0 100-4 2 2 0 000 4z" />
-                  <path fillRule="evenodd" d="M.458 10C3.732 4.943 9.522 3 10 3s6.268 1.943 9.542 7c-3.274 5.057-9.042 7-9.542 7S3.732 15.057.458 10zM14 10a4 4 0 11-8 0 4 4 0 018 0z" clipRule="evenodd" />
-                </svg>
-              ) : (
-                <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
-                  <path fillRule="evenodd" d="M3.707 2.293a1 1 0 00-1.414 1.414l14 14a1 1 0 001.414-1.414l-1.473-1.473A10.014 10.014 0 0019.542 10C18.27 8.138 15.522 6 10 6c-1.55 0-2.998.48-4.257 1.254l-1.74-1.741zM10 12a2 2 0 100-4 2 2 0 000 4z" clipRule="evenodd" />
-                  <path d="M2.042 10c.832 2.345 3.16 4 5.918 4 1.55 0 2.998-.48 4.257-1.254l-1.473-1.473A3.999 3.999 0 0110 14c-2.209 0-4-1.791-4-4a3.999 3.999 0 011.21-2.828L5.293 5.293A10.014 10.014 0 00.458 10c1.274 1.862 4.022 4 9.542 4 1.105 0 2.158-.149 3.168-.43L10.373 12.16A4.003 4.003 0 0110 12z" />
-                </svg>
-              )}
-            </button>
           </div>
-
-          {isSignUp && (
-            <div className="relative animate-fade-in">
+          
+          <div>
+            <label htmlFor="auth-password" className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
+              Password
+            </label>
+            {isSignUp && (
+              <p id="signup-password-rules" className="text-xs text-slate-500 dark:text-slate-400 mb-1.5">
+                Min 10 characters with an uppercase letter and a number or symbol.
+              </p>
+            )}
+            <div className="relative">
               <input
+                id="auth-password"
+                name="password"
                 type={isPasswordVisible ? 'text' : 'password'}
-                placeholder="Confirm your password"
-                value={confirmPassword}
+                placeholder={isSignUp ? "Create a password" : "Your password"}
+                value={password}
                 required
-                minLength={10}
+                minLength={isSignUp ? 10 : 6}
+                enterKeyHint={isSignUp ? 'next' : 'done'}
+                aria-describedby={isSignUp ? 'signup-password-rules' : undefined}
                 onChange={(e) => {
-                    setConfirmPassword(e.target.value);
+                    setPassword(e.target.value);
                     handleKeyDown();
                 }}
                 onFocus={handleFocusPassword}
                 onBlur={handleBlurInputs}
                 onKeyDown={handleKeyDown}
                 className="w-full px-4 py-3 pr-12 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/50 focus:border-indigo-500 dark:bg-slate-700 dark:border-slate-600 dark:text-slate-200 [&:user-invalid]:border-red-500 dark:[&:user-invalid]:border-red-400 transition-all"
-                autoComplete="new-password"
+                autoComplete={isSignUp ? "new-password" : "current-password"}
               />
+              <button 
+                type="button" 
+                onClick={() => setIsPasswordVisible(!isPasswordVisible)}
+                className="absolute inset-y-0 right-0 flex items-center px-4 text-slate-400 hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300 transition-colors"
+                tabIndex={-1}
+                aria-pressed={isPasswordVisible}
+                aria-label={isPasswordVisible ? "Hide password" : "Show password"}
+              >
+                {isPasswordVisible ? (
+                  <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
+                    <path d="M10 12a2 2 0 100-4 2 2 0 000 4z" />
+                    <path fillRule="evenodd" d="M.458 10C3.732 4.943 9.522 3 10 3s6.268 1.943 9.542 7c-3.274 5.057-9.042 7-9.542 7S3.732 15.057.458 10zM14 10a4 4 0 11-8 0 4 4 0 018 0z" clipRule="evenodd" />
+                  </svg>
+                ) : (
+                  <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
+                    <path fillRule="evenodd" d="M3.707 2.293a1 1 0 00-1.414 1.414l14 14a1 1 0 001.414-1.414l-1.473-1.473A10.014 10.014 0 0019.542 10C18.27 8.138 15.522 6 10 6c-1.55 0-2.998.48-4.257 1.254l-1.74-1.741zM10 12a2 2 0 100-4 2 2 0 000 4z" clipRule="evenodd" />
+                    <path d="M2.042 10c.832 2.345 3.16 4 5.918 4 1.55 0 2.998-.48 4.257-1.254l-1.473-1.473A3.999 3.999 0 0110 14c-2.209 0-4-1.791-4-4a3.999 3.999 0 011.21-2.828L5.293 5.293A10.014 10.014 0 00.458 10c1.274 1.862 4.022 4 9.542 4 1.105 0 2.158-.149 3.168-.43L10.373 12.16A4.003 4.003 0 0110 12z" />
+                  </svg>
+                )}
+              </button>
+            </div>
+          </div>
+
+          {isSignUp && (
+            <div className="animate-fade-in">
+              <label htmlFor="auth-confirm-password" className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1.5">
+                Confirm password
+              </label>
+              <div className="relative">
+                <input
+                  id="auth-confirm-password"
+                  name="confirm-password"
+                  type={isPasswordVisible ? 'text' : 'password'}
+                  placeholder="Confirm your password"
+                  value={confirmPassword}
+                  required
+                  minLength={10}
+                  enterKeyHint="done"
+                  onChange={(e) => {
+                      setConfirmPassword(e.target.value);
+                      handleKeyDown();
+                  }}
+                  onFocus={handleFocusPassword}
+                  onBlur={handleBlurInputs}
+                  onKeyDown={handleKeyDown}
+                  className="w-full px-4 py-3 pr-12 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/50 focus:border-indigo-500 dark:bg-slate-700 dark:border-slate-600 dark:text-slate-200 [&:user-invalid]:border-red-500 dark:[&:user-invalid]:border-red-400 transition-all"
+                  autoComplete="new-password"
+                />
+              </div>
             </div>
           )}
 
@@ -326,7 +451,7 @@ const Auth: React.FC<AuthProps> = () => {
         
         <p className="text-center text-sm text-slate-500 dark:text-slate-400">
             {isSignUp ? 'Already have an account? ' : "Don't have an account? "}
-            <button onClick={() => { setIsSignUp(!isSignUp); setError(null); setConfirmPassword(''); }} className="font-medium text-indigo-600 hover:text-indigo-500 dark:text-indigo-400 dark:hover:text-indigo-300">
+            <button type="button" onClick={handleToggleMode} className="font-medium text-indigo-600 hover:text-indigo-500 dark:text-indigo-400 dark:hover:text-indigo-300">
                 {isSignUp ? 'Sign In' : 'Sign Up'}
             </button>
         </p>

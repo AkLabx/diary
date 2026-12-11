@@ -26,6 +26,21 @@ This document records the evolution of our application across versions, logging 
 
 ## 🚀 Releases & Milestones
 
+### [v1.0.24] — 2026-12-11 12:35:00 IST
+
+#### 🌟 What's New & Release Notes (User Perspective)
+* **Fixed New Account Creation & Clearer Sign-Up Experience:**
+  - **Account Creation Restored**: Re-enabled new account registration on the cloud backend so new users can join via Google Sign-In or authorized email sign-up without hitting server blocks.
+  - **No More 404 Errors on Auth Redirects**: If a confirmation link expires or a Google sign-in attempt fails, the app now brings you cleanly back to the login screen with a clear explanation instead of showing a "404 Page Not Found" screen.
+  - **Direct Sign-Up Entry & Clearer Guidance**: Clicking **Get Started for Free** or **Create Your Sanctuary** on the home page now opens Sign Up directly, shows clear password requirements and form labels, detects already-registered emails cleanly, and displays an in-card confirmation notice after signing up.
+
+#### 🛠️ Technical Highlights & Bug Fixes (Team Log)
+* **Backend Auth Restoration & Client-Side Sign-Up / Onboarding Hardening**:
+  - **Supabase Auth Config (`ccgiozknvlknbrkzfcdx`)**: Updated `disable_signup` from `true` to `false` via Supabase Management API (verified via `/auth/v1/settings`); kept `mailer_autoconfirm: false` intact pending custom SMTP or explicit user authorization.
+  - **HashRouter Auth Callback Error Handling (`App.tsx`, `components/Auth.tsx`)**: Added `consumeAuthRedirectErrorFromUrl()` prior to `AppRouter` mount so Supabase OAuth/OTP `#error=` and `?error=` redirects route to `/login` with formatted `role="alert"` errors instead of falling through to `<NotFound />`.
+  - **Sign-Up Edge Cases & MWG Form Semantics (`components/Auth.tsx`, `components/LandingPage.tsx`)**: Linked landing CTAs to `/login?mode=signup`, normalized email trimming, detected `data.user.identities.length === 0` duplicate sign-ups, branched immediate-session (`autoconfirm`) vs confirmation-pending notices, mapped network/SMTP/rate-limit errors (`email_address_not_authorized`, `over_email_send_rate_limit`, `signup_disabled`, `Failed to fetch`), and added accessible `<label>`, `autocomplete`, `spellCheck={false}`, and `aria-pressed` controls.
+  - **Profile Lookup & Vault Setup Resilience (`DiaryLayout.tsx`, `components/InitializeEncryption.tsx`)**: Propagated `profiles` `maybeSingle()` errors in `checkKeyStatus()` instead of misclassifying transient failures as `'needed'`, added `23505` duplicate-profile handling, wrapped `generateRecoveryKit()` in `try/catch`, and aligned MWG input semantics.
+
 ### [v1.0.23] — 2026-12-04 13:48:00 IST
 
 #### 🌟 What's New & Release Notes (User Perspective)

@@ -76,6 +76,10 @@ const LandingPage: React.FC = () => {
   }, []);
 
   const handleGetStarted = () => {
+    navigate('/login?mode=signup');
+  };
+
+  const handleLogIn = () => {
     navigate('/login');
   };
 
@@ -113,7 +117,8 @@ const LandingPage: React.FC = () => {
              </button>
           )}
           <button
-            onClick={handleGetStarted}
+            type="button"
+            onClick={handleLogIn}
             className="px-5 sm:px-8 py-2 sm:py-2.5 rounded-full text-white font-semibold text-sm sm:text-base whitespace-nowrap bg-gradient-to-br from-indigo-400 to-purple-600 shadow-[inset_0_2px_4px_rgba(255,255,255,0.3),inset_0_-2px_4px_rgba(0,0,0,0.2),0_8px_20px_-6px_rgba(124,58,237,0.5)] hover:scale-105 transition-transform border border-indigo-300/50"
           >
             Log In

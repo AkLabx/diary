@@ -89,6 +89,124 @@ const readStoredColorScheme = (): 'light' | 'dark' | null => {
   return null;
 };
 
+const AUTH_REDIRECT_ERROR_KEY = 'diary_auth_redirect_error';
+
+function formatAuthRedirectError(
+  errorCode: string | null,
+  errorDescription: string | null,
+  error: string | null
+): string {
+  const normalizedCode = (errorCode || '').toLowerCase();
+  const rawDesc = errorDescription || error || '';
+  if (normalizedCode === 'signup_disabled' || /signups not allowed/i.test(rawDesc)) {
+    return 'Account creation is currently disabled on the server. Please try again later or contact support.';
+  }
+  if (normalizedCode === 'otp_expired' || /invalid or has expired/i.test(rawDesc)) {
+    return 'Your confirmation link has expired or was already used. Please sign up again or sign in.';
+  }
+  return rawDesc || 'Authentication could not be completed. Please try again.';
+}
+
+function consumeAuthRedirectErrorFromUrl(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const rawHash = window.location.hash || '';
+    const hashParams =
+      rawHash.startsWith('#') && !rawHash.startsWith('#/')
+        ? new URLSearchParams(rawHash.slice(1))
+        : new URLSearchParams();
+    const searchParams = new URLSearchParams(window.location.search || '');
+
+    const errorCode = hashParams.get('error_code') || searchParams.get('error_code');
+    const errorDesc = hashParams.get('error_description') || searchParams.get('error_description');
+    const error = hashParams.get('error') || searchParams.get('error');
+
+    if (errorCode || errorDesc || error) {
+      sessionStorage.setItem(
+        AUTH_REDIRECT_ERROR_KEY,
+        formatAuthRedirectError(errorCode, errorDesc, error)
+      );
+      const url = new URL(window.location.href);
+      url.searchParams.delete('error');
+      url.searchParams.delete('error_code');
+      url.searchParams.delete('error_description');
+      url.hash = '#/login';
+      window.history.replaceState(null, '', url.toString());
+    }
+  } catch {
+    /* ignore URL parsing or sessionStorage access errors */
+  }
+}
+
+interface AppRouterProps {
+  session: Session | null;
+  effectiveTheme: 'light' | 'dark';
+  toggleTheme: () => void;
+}
+
+const AppRouter: React.FC<AppRouterProps> = ({ session, effectiveTheme, toggleTheme }) => {
+  const router = useMemo(() => {
+     return createHashRouter([
+       {
+           element: <RootLayout />,
+           errorElement: <ErrorBoundary />,
+           children: [
+        {
+            path: "/",
+            element: session ? <Navigate to="/app" /> : withSuspense(LandingPage),
+        },
+        {
+            path: "/login",
+            element: session ? <Navigate to="/app" /> : withSuspense(Auth),
+        },
+        {
+            path: "/privacy",
+            element: withSuspense(PrivacyPolicy),
+        },
+        {
+            path: "/terms",
+            element: withSuspense(TermsOfUse),
+        },
+        {
+            path: "/delete-account",
+            element: withSuspense(DeleteAccountWeb),
+        },
+        {
+            path: "/app",
+            element: (
+                <ProtectedRoute session={session}>
+                    <TaskProvider userId={session?.user?.id}>
+                        <DiaryLayout session={session} theme={effectiveTheme} onToggleTheme={toggleTheme} />
+                    </TaskProvider>
+                </ProtectedRoute>
+            ),
+            errorElement: <ErrorBoundary />,
+            children: [
+                { index: true, element: withSuspense(Timeline) },
+                { path: "tasks", element: withSuspense(TasksHub) },
+                { path: "calendar", element: withSuspense(Calendar) },
+                { path: "search", element: withSuspense(Search) },
+                { path: "profile", element: withSuspense(Profile) },
+                { path: "mystuff", element: withSuspense(MyStuffHome) },
+                { path: "mystuff/images", element: withSuspense(MyStuffImages) },
+                { path: "mystuff/audio", element: withSuspense(MyStuffAudio) },
+                { path: "entry/:id", element: withSuspense(EntryDetail) },
+                { path: "new", element: withSuspense(Editor) },
+                { path: "edit/:id", element: withSuspense(Editor) },
+            ],
+        },
+        {
+            path: "*",
+            element: <NotFound />,
+        }
+           ]
+       }
+     ]);
+  }, [session, effectiveTheme, toggleTheme]); // Dependencies ensure router updates if these change
+
+  return <RouterProvider router={router} />;
+};
+
 const App: React.FC = () => {
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
@@ -111,6 +229,7 @@ const App: React.FC = () => {
         // Ensure session is null on error so the app can load in unauthenticated state
         setSession(null);
       } finally {
+        consumeAuthRedirectErrorFromUrl();
         setLoading(false);
       }
     };
@@ -183,65 +302,6 @@ const App: React.FC = () => {
     setSchemeOverride(nextOverride);
   }, [schemeOverride, systemScheme]);
 
-  const router = useMemo(() => {
-     return createHashRouter([
-       {
-           element: <RootLayout />,
-           errorElement: <ErrorBoundary />,
-           children: [
-        {
-            path: "/",
-            element: session ? <Navigate to="/app" /> : withSuspense(LandingPage),
-        },
-        {
-            path: "/login",
-            element: session ? <Navigate to="/app" /> : withSuspense(Auth),
-        },
-        {
-            path: "/privacy",
-            element: withSuspense(PrivacyPolicy),
-        },
-        {
-            path: "/terms",
-            element: withSuspense(TermsOfUse),
-        },
-        {
-            path: "/delete-account",
-            element: withSuspense(DeleteAccountWeb),
-        },
-        {
-            path: "/app",
-            element: (
-                <ProtectedRoute session={session}>
-                    <TaskProvider userId={session?.user?.id}>
-                        <DiaryLayout session={session} theme={effectiveTheme} onToggleTheme={toggleTheme} />
-                    </TaskProvider>
-                </ProtectedRoute>
-            ),
-            errorElement: <ErrorBoundary />,
-            children: [
-                { index: true, element: withSuspense(Timeline) },
-                { path: "tasks", element: withSuspense(TasksHub) },
-                { path: "calendar", element: withSuspense(Calendar) },
-                { path: "search", element: withSuspense(Search) },
-                { path: "profile", element: withSuspense(Profile) },
-                { path: "mystuff", element: withSuspense(MyStuffHome) },
-                { path: "mystuff/images", element: withSuspense(MyStuffImages) },
-                { path: "mystuff/audio", element: withSuspense(MyStuffAudio) },
-                { path: "entry/:id", element: withSuspense(EntryDetail) },
-                { path: "new", element: withSuspense(Editor) },
-                { path: "edit/:id", element: withSuspense(Editor) },
-            ],
-        },
-        {
-            path: "*",
-            element: <NotFound />,
-        }
-           ]
-       }
-     ]);
-  }, [session, effectiveTheme, toggleTheme]); // Dependencies ensure router updates if these change
-
   if (loading) {
      return (
        <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-slate-900">
@@ -254,7 +314,7 @@ const App: React.FC = () => {
     <ToastProvider>
       <CryptoProvider>
         <PWAUpdateManager />
-        <RouterProvider router={router} />
+        <AppRouter session={session} effectiveTheme={effectiveTheme} toggleTheme={toggleTheme} />
       </CryptoProvider>
     </ToastProvider>
   );

@@ -113,7 +113,11 @@ const InitializeEncryption: React.FC<InitializeEncryptionProps> = ({ onSuccess, 
         });
 
     } catch (err: any) {
-        setError(err.error_description || err.message || "An unknown error occurred during setup.");
+        if (err?.code === '23505') {
+            setError("Encryption is already set up for this account. Please refresh the page to unlock your diary.");
+        } else {
+            setError(err.error_description || err.message || "An unknown error occurred during setup.");
+        }
         console.error("Encryption initialization failed:", err);
     } finally {
         setLoading(false);
@@ -122,12 +126,16 @@ const InitializeEncryption: React.FC<InitializeEncryptionProps> = ({ onSuccess, 
 
   const handleDownloadKit = () => {
     if (!recoveryData) return;
-    generateRecoveryKit({
-        email: recoveryData.email,
-        salt: recoveryData.salt,
-        rawKey: recoveryData.rawKey
-    });
-    setHasDownloadedKit(true);
+    try {
+      generateRecoveryKit({
+          email: recoveryData.email,
+          salt: recoveryData.salt,
+          rawKey: recoveryData.rawKey
+      });
+      setHasDownloadedKit(true);
+    } catch (err: any) {
+      setError(err?.message || "Could not generate Recovery Sheet PDF. Please try again.");
+    }
   };
 
   const handleContinue = () => {
@@ -154,6 +162,8 @@ const InitializeEncryption: React.FC<InitializeEncryptionProps> = ({ onSuccess, 
                     <p className="text-slate-500 dark:text-slate-400 mt-2">Your secure diary is ready.</p>
                 </div>
 
+                {error && <p role="alert" className="text-center text-sm text-red-600 bg-red-50 dark:bg-red-900/20 dark:text-red-300 p-3 rounded-md">{error}</p>}
+
                 <div className="bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-700 rounded-md p-4">
                     <h3 className="text-sm font-bold text-yellow-800 dark:text-yellow-200 flex items-center gap-2">
                          <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
@@ -167,6 +177,7 @@ const InitializeEncryption: React.FC<InitializeEncryptionProps> = ({ onSuccess, 
                 </div>
 
                 <button 
+                    type="button"
                     onClick={handleDownloadKit}
                     className="w-full flex items-center justify-center gap-2 px-4 py-3 font-semibold text-white bg-slate-800 hover:bg-slate-700 dark:bg-slate-700 dark:hover:bg-slate-600 rounded-md transition-all shadow-lg"
                 >
@@ -177,6 +188,7 @@ const InitializeEncryption: React.FC<InitializeEncryptionProps> = ({ onSuccess, 
                 </button>
 
                 <button 
+                    type="button"
                     onClick={handleContinue}
                     disabled={!hasDownloadedKit}
                     className="w-full px-4 py-2 font-semibold text-indigo-600 bg-indigo-50 rounded-md hover:bg-indigo-100 disabled:opacity-50 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400 transition-colors dark:bg-transparent dark:text-indigo-400 dark:hover:text-indigo-300 dark:disabled:text-slate-600"
@@ -189,7 +201,7 @@ const InitializeEncryption: React.FC<InitializeEncryptionProps> = ({ onSuccess, 
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-slate-100 dark:bg-slate-900">
+    <div className="min-h-screen flex items-center justify-center bg-slate-100 dark:bg-slate-900 p-4">
         <div className="w-full max-w-md p-8 space-y-6 bg-white dark:bg-slate-800 rounded-lg shadow-md">
             <div className="text-center">
                 <h1 className="text-2xl font-bold text-slate-800 dark:text-slate-200">Final Security Step</h1>
@@ -200,51 +212,72 @@ const InitializeEncryption: React.FC<InitializeEncryptionProps> = ({ onSuccess, 
                 This is required to create your unique encryption key. Your password is never stored, and this one-time step ensures your diary remains private and end-to-end encrypted.
             </p>
 
-            {error && <p className="text-center text-red-500 bg-red-50 p-3 rounded-md">{error}</p>}
+            {error && <p role="alert" className="text-center text-sm text-red-600 bg-red-50 dark:bg-red-900/20 dark:text-red-300 p-3 rounded-md border border-red-200 dark:border-red-800/40">{error}</p>}
 
-            <form className="space-y-6" onSubmit={handleSubmit}>
-              <div className="space-y-2">
-                <div className="relative">
-                  <input
-                      type={isPasswordVisible ? 'text' : 'password'}
-                      placeholder="Your master password (min 10 chars)"
-                      value={password}
-                      required
-                      minLength={10}
-                      onChange={(e) => setPassword(e.target.value)}
-                      className="w-full px-4 py-2 pr-10 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:bg-slate-700 dark:border-slate-600 dark:text-slate-200"
-                      autoComplete="new-password"
-                  />
-                  <button 
-                    type="button" 
-                    onClick={() => setIsPasswordVisible(!isPasswordVisible)}
-                    className="absolute inset-y-0 right-0 flex items-center px-3 text-slate-500 dark:text-slate-400"
-                    aria-label={isPasswordVisible ? "Hide password" : "Show password"}
-                  >
-                    {isPasswordVisible ? (
-                      <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
-                        <path d="M10 12a2 2 0 100-4 2 2 0 000 4z" />
-                        <path fillRule="evenodd" d="M.458 10C3.732 4.943 9.522 3 10 3s6.268 1.943 9.542 7c-3.274 5.057-9.042 7-9.542 7S3.732 15.057.458 10zM14 10a4 4 0 11-8 0 4 4 0 018 0z" clipRule="evenodd" />
-                      </svg>
-                    ) : (
-                      <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
-                        <path fillRule="evenodd" d="M3.707 2.293a1 1 0 00-1.414 1.414l14 14a1 1 0 001.414-1.414l-1.473-1.473A10.014 10.014 0 0019.542 10C18.27 8.138 15.522 6 10 6c-1.55 0-2.998.48-4.257 1.254l-1.74-1.741zM10 12a2 2 0 100-4 2 2 0 000 4z" clipRule="evenodd" />
-                        <path d="M2.042 10c.832 2.345 3.16 4 5.918 4 1.55 0 2.998-.48 4.257-1.254l-1.473-1.473A3.999 3.999 0 0110 14c-2.209 0-4-1.791-4-4a3.999 3.999 0 011.21-2.828L5.293 5.293A10.014 10.014 0 00.458 10c1.274 1.862 4.022 4 9.542 4 1.105 0 2.158-.149 3.168-.43L10.373 12.16A4.003 4.003 0 0110 12z" />
-                      </svg>
-                    )}
-                  </button>
+            <form className="space-y-5" onSubmit={handleSubmit}>
+              <div className="space-y-3">
+                <div>
+                  <label htmlFor="init-master-password" className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
+                    Master Encryption Password
+                  </label>
+                  <p id="init-password-rules" className="text-[11px] text-slate-500 dark:text-slate-400 mb-1.5">
+                    Min 10 characters with uppercase, lowercase, and a number or symbol.
+                  </p>
+                  <div className="relative">
+                    <input
+                        id="init-master-password"
+                        name="master-password"
+                        type={isPasswordVisible ? 'text' : 'password'}
+                        placeholder="Your master password (min 10 chars)"
+                        value={password}
+                        required
+                        minLength={10}
+                        enterKeyHint="next"
+                        aria-describedby="init-password-rules"
+                        onChange={(e) => setPassword(e.target.value)}
+                        className="w-full px-4 py-2 pr-10 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:bg-slate-700 dark:border-slate-600 dark:text-slate-200 [&:user-invalid]:border-red-500"
+                        autoComplete="new-password"
+                    />
+                    <button 
+                      type="button" 
+                      onClick={() => setIsPasswordVisible(!isPasswordVisible)}
+                      className="absolute inset-y-0 right-0 flex items-center px-3 text-slate-500 dark:text-slate-400"
+                      aria-pressed={isPasswordVisible}
+                      aria-label={isPasswordVisible ? "Hide password" : "Show password"}
+                    >
+                      {isPasswordVisible ? (
+                        <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
+                          <path d="M10 12a2 2 0 100-4 2 2 0 000 4z" />
+                          <path fillRule="evenodd" d="M.458 10C3.732 4.943 9.522 3 10 3s6.268 1.943 9.542 7c-3.274 5.057-9.042 7-9.542 7S3.732 15.057.458 10zM14 10a4 4 0 11-8 0 4 4 0 018 0z" clipRule="evenodd" />
+                        </svg>
+                      ) : (
+                        <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
+                          <path fillRule="evenodd" d="M3.707 2.293a1 1 0 00-1.414 1.414l14 14a1 1 0 001.414-1.414l-1.473-1.473A10.014 10.014 0 0019.542 10C18.27 8.138 15.522 6 10 6c-1.55 0-2.998.48-4.257 1.254l-1.74-1.741zM10 12a2 2 0 100-4 2 2 0 000 4z" clipRule="evenodd" />
+                          <path d="M2.042 10c.832 2.345 3.16 4 5.918 4 1.55 0 2.998-.48 4.257-1.254l-1.473-1.473A3.999 3.999 0 0110 14c-2.209 0-4-1.791-4-4a3.999 3.999 0 011.21-2.828L5.293 5.293A10.014 10.014 0 00.458 10c1.274 1.862 4.022 4 9.542 4 1.105 0 2.158-.149 3.168-.43L10.373 12.16A4.003 4.003 0 0110 12z" />
+                        </svg>
+                      )}
+                    </button>
+                  </div>
                 </div>
-                <div className="relative">
-                  <input
-                      type={isPasswordVisible ? 'text' : 'password'}
-                      placeholder="Confirm your master password"
-                      value={confirmPassword}
-                      required
-                      minLength={10}
-                      onChange={(e) => setConfirmPassword(e.target.value)}
-                      className="w-full px-4 py-2 pr-10 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:bg-slate-700 dark:border-slate-600 dark:text-slate-200"
-                      autoComplete="new-password"
-                  />
+                <div>
+                  <label htmlFor="init-confirm-password" className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">
+                    Confirm Master Password
+                  </label>
+                  <div className="relative">
+                    <input
+                        id="init-confirm-password"
+                        name="confirm-master-password"
+                        type={isPasswordVisible ? 'text' : 'password'}
+                        placeholder="Confirm your master password"
+                        value={confirmPassword}
+                        required
+                        minLength={10}
+                        enterKeyHint="done"
+                        onChange={(e) => setConfirmPassword(e.target.value)}
+                        className="w-full px-4 py-2 pr-10 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:bg-slate-700 dark:border-slate-600 dark:text-slate-200 [&:user-invalid]:border-red-500"
+                        autoComplete="new-password"
+                    />
+                  </div>
                 </div>
                 {password && (
                   <div className="space-y-1">

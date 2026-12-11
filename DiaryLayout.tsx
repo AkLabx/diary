@@ -211,7 +211,8 @@ const DiaryLayout: React.FC<DiaryLayoutProps> = ({ session, theme, onToggleTheme
     const checkKeyStatus = async () => {
       if (key) { setKeyStatus('ready'); return; }
       try {
-        const { data } = await supabase.from('profiles').select('id').eq('id', session.user.id).maybeSingle();
+        const { data, error } = await supabase.from('profiles').select('id').eq('id', session.user.id).maybeSingle();
+        if (error) throw error;
         setKeyStatus(data ? 'reauth' : 'needed');
       } catch (error) {
         console.error("Error checking profile:", error);
