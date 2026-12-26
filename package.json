@@ -1,7 +1,7 @@
 {
   "name": "diary",
   "private": true,
-  "version": "1.0.24",
+  "version": "1.0.25",
   "type": "module",
   "homepage": "https://aklabx.github.io/diary/",
   "scripts": {
