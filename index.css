@@ -344,6 +344,72 @@ h1, h2, h3 {
 }
 
 .animate-flame {
-  animation: flame-flicker 1.6s ease-in-out infinite;
   transform-origin: 32px 38px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .animate-flame {
+    animation: flame-flicker 1.6s ease-in-out infinite;
+  }
+}
+
+/* Christmas & New Year Festive Animations (gentle, <= 1 cycle per 3.4s, reduced-motion safe) */
+@keyframes fairy-twinkle {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.42;
+  }
+}
+
+@keyframes star-glow {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.07);
+    opacity: 0.88;
+  }
+}
+
+@keyframes badge-pop {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-star-glow {
+  transform-origin: 32px 10.5px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .animate-fairy-twinkle {
+    animation: fairy-twinkle 3.4s ease-in-out infinite;
+  }
+  .animate-fairy-twinkle-delayed {
+    animation: fairy-twinkle 4.1s ease-in-out 0.9s infinite;
+  }
+  .animate-fairy-twinkle-slow {
+    animation: fairy-twinkle 4.8s ease-in-out 1.6s infinite;
+  }
+  .animate-star-glow {
+    animation: star-glow 3.8s ease-in-out infinite;
+  }
+  .animate-badge-pop {
+    animation: badge-pop 0.24s ease-out forwards;
+  }
+}
+
+.festive-motion-paused .animate-fairy-twinkle,
+.festive-motion-paused .animate-fairy-twinkle-delayed,
+.festive-motion-paused .animate-fairy-twinkle-slow,
+.festive-motion-paused .animate-star-glow {
+  animation-play-state: paused;
 }

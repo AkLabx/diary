@@ -26,6 +26,22 @@ This document records the evolution of our application across versions, logging 
 
 ## 🚀 Releases & Milestones
 
+### [v1.0.25] — 2026-12-26 16:45:00 IST
+
+#### 🌟 What's New & Release Notes (User Perspective)
+* **Fresh Christmas & New Year Homepage Theme:**
+  - **Cozy Winter Greeting & Interactive Tree**: A handcrafted snow-dusted Christmas tree with twinkling fairy lights, a glowing star topper, and a tiny red gift box now greets you on the homepage. Tap it anytime for gentle drifting snowfall, shimmering New Year starlight bursts, and a warm music-box chime.
+  - **Holiday Reflection Card**: Your Daily Reflection Starter card now features a subtle evergreen-and-cranberry tint, a delicate scalloped fairy-light garland, and a Pause/Resume lights button whenever you prefer a completely still page.
+  - **Date-Aware Wishes & Motion Comfort**: Holiday greetings automatically shift from Christmas to New Year's Eve and New Year, stay crisp in both Light and Dark modes, and honor device reduced-motion settings.
+
+#### 🛠️ Technical Highlights & Bug Fixes (Team Log)
+* **Christmas & New Year Theme + Preserved Inactive Diwali (`lib/festiveFx.ts`, `components/FestiveChristmasNewYear.tsx`, `components/InteractiveGreeting.tsx`, `index.css`)**:
+  - Added single-line `ACTIVE_FESTIVE_THEME` toggle (`'christmas-new-year'` active; `FestiveDiya.tsx`, `launchDiwaliRockets()`, and `.animate-flame` preserved inactive in code).
+  - Implemented `getHolidayMessage()` (using safe Unicode escapes), `playHolidayChime()`, and `launchChristmasNewYearCelebration()` (4.6s DPR-scaled canvas with light/dark snowflake & starlight palettes, prior-canvas cancel, and `prefers-reduced-motion` guard).
+  - Built `FestiveChristmasNewYear.tsx` with `useId()` SVG gradients, unmount-safe timers, and a `createPortal(..., document.body)` greeting toast escaping parent stacking contexts.
+  - Updated `InteractiveGreeting.tsx` with a symmetrical 4-scallop garland + circular CSS bulbs, non-truncating mobile badge, and WCAG 2.2.2 Pause/Resume toggle; wrapped ambient keyframes in `@media (prefers-reduced-motion: no-preference)`.
+  - Verified via `typecheck`, `lint`, `build`, and Playwright across mobile (`390x844`), desktop (`1280x800`), light/dark modes, canvas cleanup, and `reduced_motion="reduce"`.
+
 ### [v1.0.24] — 2026-12-11 12:35:00 IST
 
 #### 🌟 What's New & Release Notes (User Perspective)
